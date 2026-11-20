@@ -1,0 +1,96 @@
+# Production stack for a single VM (GCP, AWS, any Linux box with Docker):
+#   docker compose -f docker-compose.prod.yml up -d --build                     # Elasticsearch hosted elsewhere
+#   docker compose -f docker-compose.prod.yml --profile search up -d --build    # + Elasticsearch on this VM (needs ~4 GB RAM)
+# Infra settings come from ./.env (see .env.prod.example); app settings from ./backend/.env.
+# Caddy terminates HTTPS for API_DOMAIN with an automatic certificate.
+name: reachinbox
+
+x-backend: &backend
+  build: ./backend
+  image: reachinbox-backend:latest
+  env_file: ./backend/.env
+  environment:
+    NODE_ENV: production
+    PORT: '4000'
+    HTTPS_PORT: ''
+    DATABASE_URL: postgres://scheduler:${POSTGRES_PASSWORD:-scheduler}@postgres:5432/scheduler
+    REDIS_URL: redis://redis:6379
+    ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:-http://elasticsearch:9200}
+    ELASTICSEARCH_API_KEY: ${ELASTICSEARCH_API_KEY:-}
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: scheduler
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scheduler}
+      POSTGRES_DB: scheduler
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U scheduler']
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'everysec', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  elasticsearch:
+    profiles: ['search']
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.11
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:4000/api/health > /dev/null || exit 1']
+      interval: 10s
+      start_period: 30s
+      retries: 10
+
+  worker:
+    <<: *backend
+    command: ['node', 'dist/worker.js']
+    depends_on:
+      api: { condition: service_healthy } # api runs the migrations first
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in .env, e.g. 34-123-45-67.sslip.io}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  esdata:
+  caddy_data:
+  caddy_config:

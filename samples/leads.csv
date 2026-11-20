@@ -1,0 +1,27 @@
+name,email,company
+Aarav Mehta,aarav.mehta@example.com,Company 1
+Diya Nair,diya.nair@example.com,Company 2
+Kabir Singh,kabir.singh@example.com,Company 3
+Ananya Rao,ananya.rao@example.com,Company 4
+Vihaan Gupta,vihaan.gupta@example.com,Company 5
+Isha Pillai,isha.pillai@example.com,Company 6
+Rohan Das,rohan.das@example.com,Company 7
+Meera Iyer,meera.iyer@example.com,Company 8
+Arjun Menon,arjun.menon@example.com,Company 9
+Saanvi Joshi,saanvi.joshi@example.com,Company 10
+Aditya Kulkarni,aditya.kulkarni@example.com,Company 11
+Kavya Reddy,kavya.reddy@example.com,Company 12
+Ishaan Bose,ishaan.bose@example.com,Company 13
+Tara Thomas,tara.thomas@example.com,Company 14
+Reyansh Shah,reyansh.shah@example.com,Company 15
+Nisha Varma,nisha.varma@example.com,Company 16
+Dev Malhotra,dev.malhotra@example.com,Company 17
+Riya Kapoor,riya.kapoor@example.com,Company 18
+Kunal Bhat,kunal.bhat@example.com,Company 19
+Pooja Hegde,pooja.hegde@example.com,Company 20
+Siddharth Jain,siddharth.jain@example.com,Company 21
+Neha Chawla,neha.chawla@example.com,Company 22
+Varun Sethi,varun.sethi@example.com,Company 23
+Aisha Khan,aisha.khan@example.com,Company 24
+Manav Arora,manav.arora@example.com,Company 25
+Duplicate Row,aarav.mehta@example.com,Company 1
