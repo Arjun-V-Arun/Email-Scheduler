@@ -12,11 +12,13 @@ A production-style email scheduler and dashboard. Users sign in with Google, upl
 
 | | |
 | --- | --- |
-| Hosted app | https://YOUR-PROJECT.vercel.app |
-| Bull Board (after login) | https://YOUR-PROJECT.vercel.app/admin/queues |
-| Demo video | YOUR-VIDEO-LINK |
+| Hosted app | https://reachinbox-scheduler-arjun.vercel.app |
+| Bull Board (after login) | https://reachinbox-scheduler-arjun.vercel.app/admin/queues |
+| Demo video | https://drive.google.com/file/d/1y8IJf7dh7oT4_GlIJydhdp96xOpc50VJ/view?usp=sharing |
 
-The frontend is on Vercel; the API, worker, Postgres, Redis and Elasticsearch run with Docker Compose on a single cloud VM behind Caddy (see [Deployment](#deployment)).
+Sign in with any Google account. Two Ethereal sender mailboxes are created for you on first login; every email you schedule is captured by Ethereal and never reaches a real inbox, so use any addresses you like (or upload [`samples/leads.csv`](samples/leads.csv)). Each sent email has an "Open in Ethereal" link on its detail page.
+
+The frontend is on Vercel; the API, worker, Postgres, Redis and Elasticsearch run with Docker Compose on a single AWS EC2 VM behind Caddy (see [Deployment](#deployment)).
 
 ## Features Implemented
 
@@ -103,7 +105,7 @@ The flow is a standard authorization-code flow: the backend redirects to Google 
 
 ### Ethereal Email
 
-No setup needed. On first login the backend calls the Ethereal API (`nodemailer.createTestAccount()`) to create `ETHEREAL_SENDERS_PER_USER` mailboxes for the user and stores their SMTP credentials. "Add sender" in the compose screen creates another one. Every sent email stores its Ethereal preview URL, shown as "Open in Ethereal" on the email detail page.
+No setup needed. On first login the backend calls the Ethereal API to create `ETHEREAL_SENDERS_PER_USER` separate mailboxes for the user and stores their SMTP credentials; "Add sender" in the compose screen creates another one. The API is called directly rather than through `nodemailer.createTestAccount()`, because that helper caches the first account per process and would give every sender the same mailbox. Every sent email stores its Ethereal preview URL, shown as "Open in Ethereal" on the email detail page.
 
 To use accounts you created yourself at https://ethereal.email, set `ETHEREAL_ACCOUNTS=user1@ethereal.email:pass1;user2@ethereal.email:pass2`.
 
@@ -227,7 +229,7 @@ Index `emails` with `search_as_you_type` on recipient and subject, `text` on bod
 
 ## Deployment
 
-Vercel can serve the React app but not the backend: BullMQ needs an always-running worker, and Ethereal needs outbound SMTP on port 587, which many free PaaS tiers block (Railway Free/Trial/Hobby, Render free). The backend therefore runs on a small VM (Google Cloud Compute Engine allows outbound 587; only port 25 is blocked).
+Vercel can serve the React app but not the backend: BullMQ needs an always-running worker, and Ethereal needs outbound SMTP on port 587, which many free PaaS tiers block (Railway Free/Trial/Hobby, Render free). The backend therefore runs on a small VM, here AWS EC2 (EC2 restricts only port 25, so submission on 587 works). Any Linux VM with Docker works the same way.
 
 ```
 Browser --> https://<project>.vercel.app  (static React build)
@@ -238,11 +240,15 @@ Browser --> https://<project>.vercel.app  (static React build)
 
 ### 1. Backend on a VM
 
-1. Create a VM: Google Cloud > Compute Engine > Create instance, Ubuntu 24.04, 30 GB disk, tick "Allow HTTP" and "Allow HTTPS". `e2-medium` (4 GB) runs everything including Elasticsearch; the always-free `e2-micro` (1 GB, us-central1/us-east1/us-west1) works if Elasticsearch is hosted on Elastic Cloud instead. Reserve the external IP as static so the hostname never changes.
-2. SSH in, then:
+1. Launch the VM: AWS Console > EC2 (region ap-south-1, Mumbai) > Launch instance.
+   * AMI: Ubuntu Server 24.04 LTS.
+   * Instance type: `m7i-flex.large` (2 vCPU, 8 GB, free-tier eligible on accounts created after 15 July 2025) runs everything including Elasticsearch. On a smaller type such as `t3.small`, host Elasticsearch on Elastic Cloud instead and add the swap file below.
+   * Security group: allow SSH, HTTP and HTTPS from anywhere. Storage: 30 GB gp3.
+   * After launch, EC2 > Elastic IPs > Allocate, then Associate it with the instance so the address (and hostname) never changes.
+2. Connect (EC2 > Instances > Connect > EC2 Instance Connect opens a browser terminal), then:
 
    ```bash
-   # e2-micro only: add swap so the image build fits in memory
+   # small instances only: add swap so the image build fits in memory
    sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
 
    curl -fsSL https://get.docker.com | sudo sh
@@ -282,7 +288,8 @@ Browser --> https://<project>.vercel.app  (static React build)
 
 ### 3. OAuth Redirects
 
-* Google Cloud > Credentials > your OAuth client: add `https://<project>.vercel.app/api/auth/google/callback` (keep the localhost one). On the OAuth consent screen, publish the app so any Google account can sign in (only basic scopes are requested).
+* Google Cloud console > Google Auth Platform > Clients > your OAuth client: add `https://<project>.vercel.app/api/auth/google/callback` (keep the localhost one). No billing account is needed for OAuth.
+* To let any Google account sign in, publish the app (Audience > Publish app). Google first asks for the Branding page to be complete: application home page `https://<project>.vercel.app`, privacy policy `https://<project>.vercel.app/privacy.html` (served from `frontend/public/privacy.html`), and `<project>.vercel.app` under Authorized domains. Leave the logo empty: uploading one requires a Google review. Only the basic `openid email profile` scopes are requested, so no verification is needed.
 * Slack app > OAuth & Permissions: add `https://<project>.vercel.app/api/slack/callback`. To let other workspaces connect, enable Manage Distribution > Activate Public Distribution.
 
 ## API Reference
@@ -353,6 +360,7 @@ samples/leads.csv            example upload
 docker-compose.yml           local infrastructure
 docker-compose.prod.yml      full stack for a VM (+ deploy/Caddyfile, .env.prod.example)
 frontend/vercel.json         Vercel rewrites to the API
+frontend/public/privacy.html privacy policy page (needed to publish the Google OAuth app)
 ```
 
 ## Assumptions, Shortcuts and Trade-offs
